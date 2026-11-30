@@ -160,11 +160,16 @@ const ic=(k,f)=>`<svg viewBox="0 0 24 24" width="22" height="22" fill="${f?'curr
 const CT={'Mevali daraxtlar':['Quyoshsevar','Mevali','Bog‘ uchun'],'Manzarali ko‘chatlar':['Doim yashil','Landshaft','Chidamli'],'Gul ko‘chatlari':['Xushbo‘y','Gulli','Bog‘ uchun'],'Uy o‘simliklari':['Soyaga chidamli','Havoni tozalaydi','Xona uchun']};
 const SORTS=[['def','Saralash'],['asc','Arzonroq'],['desc','Qimmatroq']];
 const CATS=['Barchasi','Mevali daraxtlar','Manzarali ko‘chatlar','Gul ko‘chatlari','Uy o‘simliklari'];
+/* LITE=true: oddiy rejim, naqd to'lov. ORDER_API: Supabase 'order' funksiyasi manzili (buyurtma o'zi adminga xabar bo'lib keladi). Bo'sh bo'lsa, buyurtma matni Telegram orqali qo'lda yuboriladi. ORDER_TO: buyurtmalar keladigan Telegram username (@ siz), masalan 'GreenStoreUz'. LITE=false: to'liq server versiyasi. */
+const LITE=true,ORDER_TO='',ORDER_API='https://pweactpykqdqkyxhqazf.supabase.co/functions/v1/order';
 const DELIVERY=25000;
 const STAR=156;
-const stars=n=>new Intl.NumberFormat('uz-UZ').format(Math.ceil(n/STAR)).replace(/\s/g,' ')+' ⭐';
-const both=n=>money(n)+' · '+stars(n);
+const stars=n=>LITE?'':new Intl.NumberFormat('uz-UZ').format(Math.ceil(n/STAR)).replace(/\s/g,' ')+' ⭐';
+const both=n=>LITE?money(n):money(n)+' · '+stars(n);
 const S={cat:'Barchasi',q:'',sort:'def',cart:{},fav:new Set(),orders:[],tab:'home',checkout:false,garden:[],seen:0,extra:0};
+function load(){try{const j=JSON.parse(localStorage.getItem('gg1')||'{}');if(j.cart)S.cart=j.cart;if(j.fav)S.fav=new Set(j.fav);if(j.orders)S.orders=j.orders;if(j.garden)S.garden=j.garden;if(j.extra)S.extra=j.extra}catch(_){}}
+function save(){try{localStorage.setItem('gg1',JSON.stringify({cart:S.cart,fav:[...S.fav],orders:S.orders,garden:S.garden,extra:S.extra}))}catch(_){}}
+if(LITE)load();
 const $=s=>document.querySelector(s);
 const money=n=>new Intl.NumberFormat('uz-UZ').format(n).replace(/\s/g,' ')+' so‘m';
 const esc=t=>String(t).replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
@@ -184,7 +189,7 @@ return `<svg viewBox="0 0 100 100" role="img" aria-label="${p.n}">${b}</svg>`}
 const count=()=>Object.values(S.cart).reduce((a,b)=>a+b,0);
 const sub=()=>P.reduce((s,p)=>s+p.p*(S.cart[p.id]||0),0);
 let tt;function toast(m){clearTimeout(tt);let t=$('.toast');if(!t){t=document.createElement('div');t.className='toast';t.setAttribute('role','status');document.body.append(t)}t.textContent=m;tt=setTimeout(()=>t.remove(),2200)}
-function add(id,d=1){const p=find(id),n=(S.cart[id]||0)+d;if(n<=0)delete S.cart[id];else if(n>p.s){toast('Omborda atigi '+p.s+' dona bor');return}else S.cart[id]=n;draw()}
+function add(id,d=1){const p=find(id),n=(S.cart[id]||0)+d;if(n<=0)delete S.cart[id];else if(!LITE&&n>p.s){toast('Omborda atigi '+p.s+' dona bor');return}else S.cart[id]=n;draw()}
 function fav(id){S.fav.has(id)?S.fav.delete(id):S.fav.add(id);draw()}
 function card(p){const out=p.s===0,f=S.fav.has(p.id);return `<article class="card"><div class="art" data-open="${p.id}">${art(p)}<button class="heart" data-fav="${p.id}" aria-label="Sevimlilarga qo‘shish" aria-pressed="${f}">${ic('heart',f)}</button></div><div class="info"><h3>${p.n}</h3><small>${p.c}</small><div class="row"><span class="price">${money(p.p)}<small class="st">${stars(p.p)}</small></span><button class="add" data-add="${p.id}" aria-label="${p.n}ni savatchaga qo‘shish" ${out?'disabled':''}>${ic('plus')}</button></div></div></article>`}
 function list(){let a=P.filter(p=>!p.off&&(S.cat==='Barchasi'||p.c===S.cat)&&p.n.toLowerCase().includes(S.q.toLowerCase()));if(S.sort==='asc')a.sort((x,y)=>x.p-y.p);if(S.sort==='desc')a.sort((x,y)=>y.p-x.p);return a}
@@ -198,12 +203,13 @@ function favs(){const a=P.filter(p=>S.fav.has(p.id));return `<div class="page"><
 function cart(){if(!count())return `<div class="page"><h2>Savatcha</h2></div><p class="empty">Savatchangiz bo‘sh. Katalogdan ko‘chat tanlang.</p><div class="page"><button class="cta sec" data-tab="home">Katalogga o‘tish</button></div>`;
 const rows=P.filter(p=>S.cart[p.id]).map(p=>`<div class="line"><span class="em">${art(p)}</span><div class="nm"><b>${p.n}</b><span class="sz">${p.c}</span><div class="pr">${money(p.p)}</div></div><div class="qty"><button data-dec="${p.id}" aria-label="Kamaytirish">${ic('minus')}</button><b>${S.cart[p.id]}</b><button data-inc="${p.id}" aria-label="Ko‘paytirish">${ic('plus')}</button></div></div>`).join('');
 const sums=`<div class="sum"><span>Mahsulotlar</span><span>${both(sub())}</span></div><div class="sum"><span>Yetkazib berish</span><span>${both(DELIVERY)}</span></div><div class="sum t"><span>Jami</span><span>${both(sub()+DELIVERY)}</span></div>`;
-const form=S.checkout?`<form id="f" novalidate><div class="field"><label for="nm">Ism</label><input id="nm" autocomplete="name"><div class="err" data-e="nm"></div></div><div class="field"><label for="ph">Telefon</label><input id="ph" type="tel" placeholder="+998 90 123 45 67" autocomplete="tel"><div class="err" data-e="ph"></div></div><div class="field"><label for="ad">Manzil</label><input id="ad" autocomplete="street-address"><div class="err" data-e="ad"></div></div><div class="field"><label for="nt">Izoh (ixtiyoriy)</label><textarea id="nt" rows="2"></textarea></div><div class="field"><label>To‘lov usuli</label><div class="pay"><label><input type="radio" name="pm" value="stars" checked> Telegram Stars ⭐</label></div></div><button class="cta" type="submit">Buyurtmani tasdiqlash</button></form>`:`<button class="cta" data-checkout>Rasmiylashtirishga o‘tish</button>`;
+const form=S.checkout?`<form id="f" novalidate><div class="field"><label for="nm">Ism</label><input id="nm" autocomplete="name"><div class="err" data-e="nm"></div></div><div class="field"><label for="ph">Telefon</label><input id="ph" type="tel" placeholder="+998 90 123 45 67" autocomplete="tel"><div class="err" data-e="ph"></div></div><div class="field"><label for="ad">Manzil</label><input id="ad" autocomplete="street-address"><div class="err" data-e="ad"></div></div><div class="field"><label for="nt">Izoh (ixtiyoriy)</label><textarea id="nt" rows="2"></textarea></div>${LITE?'<p class="gsub" style="margin:4px 0 0">To‘lov: naqd, yetkazib berilganda. Buyurtmangiz do‘konga yuboriladi va siz bilan telefon orqali bog‘lanamiz.</p>':`<div class="field"><label>To‘lov usuli</label><div class="pay"><label><input type="radio" name="pm" value="stars" checked> Telegram Stars ⭐</label></div></div>`}<button class="cta" type="submit">${LITE?'Buyurtmani yuborish':'Buyurtmani tasdiqlash'}</button></form>`:`<button class="cta" data-checkout>Rasmiylashtirishga o‘tish</button>`;
 return `<div class="page"><h2>Savatcha</h2>${rows}<div class="sumcard">${sums}</div>${form}</div>`}
 function orders(){return `<div class="page"><h2>Buyurtmalarim</h2>`+(S.orders.length?S.orders.map(o=>`<div class="line" style="display:block"><div style="display:flex;justify-content:space-between;align-items:center"><b>${o.no}</b><span class="status">${o.status}</span></div><small style="color:var(--muted)">${o.items.map(i=>esc(i)).join(', ')}</small><div class="sum t" style="margin-top:8px"><span>Jami</span><span>${both(o.total)}</span></div></div>`).join(''):'<p class="empty">Hali buyurtma yo‘q.</p>')+`</div>`}
 function plant(list){list.forEach(([id,q])=>{for(let i=0;i<q;i++){if(S.garden.length<12)S.garden.push(id);else S.extra++}})}
+const A2=Array.from({length:12},(_,i)=>-52+i*(104/11)).sort((x,y)=>Math.abs(x)-Math.abs(y));
 function garden2d(){const n=S.garden.filter(Boolean).length,tg=window.Telegram&&Telegram.WebApp&&Telegram.WebApp.initData;let h=`<div class="page"><h2>Mening sayyoram</h2><p class="gsub">${n?n+' ta ko‘chat ekilgan'+(S.extra?' (+'+S.extra+' ta sig‘madi)':''):'Sayyorangiz hozircha bo‘m-bo‘sh. Xarid qilgan ko‘chatlaringiz shu yerga ekiladi.'}</p></div><div class="sky" role="img" aria-label="Ko‘chatlar ekilgan sayyora"><i class="sun"></i><i class="cl c1"></i><i class="cl c2"></i><div class="planet"></div>`;
-for(let i=0;i<12;i++){const id=S.garden[i],a=-52+i*(104/11);h+=`<div class="slot${id&&i>=S.seen?' new':''}" style="--a:${a.toFixed(1)}deg;--k:${i%2?.88:1};--d:${((i-S.seen)*.3).toFixed(2)}s">${id?`<div class="pl" data-open="${id}">${art(find(id))}</div>`:''}</div>`}
+for(let i=0;i<12;i++){const id=S.garden[i],a=A2[i];h+=`<div class="slot${id&&i>=S.seen?' new':''}" style="--a:${a.toFixed(1)}deg;--k:${i%2?.88:1};--d:${((i-S.seen)*.3).toFixed(2)}s">${id?`<div class="pl" data-open="${id}">${art(find(id))}</div>`:''}</div>`}
 h+=`</div><div class="page">`;
 if(!n)h+=`<button class="cta" data-tab="home">Ko‘chat tanlash</button>`;
 if(!tg&&n<12)h+=`<button class="cta sec" data-demo>Namuna ekish (demo)</button>`;
@@ -259,10 +265,21 @@ PL.r.render(PL.sc,PL.cam)}
 function mountPlanet(){const el=$('#sky');if(!el||!PL.ok)return;PL.el=el;el.appendChild(PL.r.domElement);fit();let k=0;S.garden.forEach((id,i)=>{if(id&&i<12&&!PL.meshes[i])addPlant(i,id,400+k++*450)});if(!PL.run){PL.run=true;PL.last=0;requestAnimationFrame(tick)}}
 function garden(){if(!has3d())return garden2d();const n=S.garden.filter(Boolean).length,tg=window.Telegram&&Telegram.WebApp&&Telegram.WebApp.initData;
 return `<div class="page"><h2>Mening sayyoram</h2><p class="gsub">${n?n+' ta ko‘chat ekilgan'+(S.extra?' (+'+S.extra+' ta sig‘madi)':''):'Sayyorangiz hozircha bo‘m-bo‘sh. Xarid qilgan ko‘chatlaringiz shu yerga ekiladi.'}</p></div><div class="sky s3" id="sky" role="img" aria-label="Aylanuvchi 3D sayyora"></div><div class="page"><p class="gsub" style="margin:12px 0 0;text-align:center">Aylantirish uchun sudrang · ko‘chatni bosing</p>${n?'':`<button class="cta" data-tab="home">Ko‘chat tanlash</button>`}${!tg&&n<12?`<button class="cta sec" data-demo>Namuna ekish (demo)</button>`:''}</div>`}
-function draw(){const t=S.tab;$('#main').innerHTML=t==='home'?home():t==='cart'?cart():t==='orders'?orders():t==='garden'?garden():favs();if(t==='home'){grid();}if(t==='garden'){S.seen=S.garden.length;mountPlanet()}
+function draw(){if(LITE)save();const t=S.tab;$('#main').innerHTML=t==='home'?home():t==='cart'?cart():t==='orders'?orders():t==='garden'?garden():favs();if(t==='home'){grid();}if(t==='garden'){S.seen=S.garden.length;mountPlanet()}
 const n=count(),T=[['home','sprout','Katalog'],['fav','heart','Sevimlilar'],['cart','bag','Savatcha'],['orders','box','Buyurtmalar'],['garden','tree','Bog‘im']];
 $('#nav').innerHTML=`<div class="dock">`+T.map(([k,i,l])=>`<button data-tab="${k}" aria-label="${l}" ${S.tab===k?'aria-current="page"':''}>${ic(i)}${S.tab===k?l:''}${k==='cart'&&n?`<i>${n}</i>`:''}</button>`).join('')+`</div>`;$('#sb').innerHTML=ic('search')}
-function sheet(id){const p=find(id),q=S.cart[id]||0,v=[35+p.id*7%55,30+p.id*11%60,40+p.id*5%50],R=(c,k,l,x)=>`<div class="ring ${c}" style="--v:${x}"><div>${ic(k)}<span>${l}</span></div></div>`;$('#layer').innerHTML=`<div class="sheet-bg" data-close><div class="sheet" role="dialog" aria-modal="true" aria-label="${p.n}"><div class="h3d"><button class="rb" data-close aria-label="Yopish">${ic('back')}</button><div class="big">${art(p)}</div>${R('r1','drop','Namlik',v[0])}${R('r2','sun','Yorug‘lik',v[1])}${R('r3','sprout','O‘sish',v[2])}</div><div class="gl"><span class="easy">${ic('sprout')}Parvarish oson</span><div class="gt"><h2>${p.n}</h2><b>${money(p.p)}</b></div><p>${p.d}</p><p style="color:var(--ink)">${p.care}</p><div class="tags">${CT[p.c].map(t=>`<span>${t}</span>`).join('')}</div><div class="sum"><span>Omborda</span><span>${p.s} dona · ${stars(p.p)}</span></div></div><button class="cta" data-addclose="${id}" ${p.s?'':'disabled'}>Savatchaga qo‘shish${q?' ('+q+' ta bor)':''}</button></div></div>`}
+function sheet(id){const p=find(id),q=S.cart[id]||0,v=[35+p.id*7%55,30+p.id*11%60,40+p.id*5%50],R=(c,k,l,x)=>`<div class="ring ${c}" style="--v:${x}"><div>${ic(k)}<span>${l}</span></div></div>`;$('#layer').innerHTML=`<div class="sheet-bg" data-close><div class="sheet" role="dialog" aria-modal="true" aria-label="${p.n}"><div class="h3d"><button class="rb" data-close aria-label="Yopish">${ic('back')}</button><div class="big">${art(p)}</div>${R('r1','drop','Namlik',v[0])}${R('r2','sun','Yorug‘lik',v[1])}${R('r3','sprout','O‘sish',v[2])}</div><div class="gl"><span class="easy">${ic('sprout')}Parvarish oson</span><div class="gt"><h2>${p.n}</h2><b>${money(p.p)}</b></div><p>${p.d}</p><p style="color:var(--ink)">${p.care}</p><div class="tags">${CT[p.c].map(t=>`<span>${t}</span>`).join('')}</div>${LITE?'':`<div class="sum"><span>Omborda</span><span>${p.s} dona · ${stars(p.p)}</span></div>`}</div><button class="cta" data-addclose="${id}" ${p.s?'':'disabled'}>Savatchaga qo‘shish${q?' ('+q+' ta bor)':''}</button></div></div>`}
+async function liteOrder(v,tg){const items=P.filter(p=>S.cart[p.id]),no='GG-'+Date.now().toString(36).toUpperCase().slice(-5),total=sub()+DELIVERY;
+const lines=items.map(p=>'• '+p.n+' × '+S.cart[p.id]+' = '+money(p.p*S.cart[p.id]));
+const txt=['Yangi buyurtma '+no,...lines,'Yetkazib berish: '+money(DELIVERY),'Jami: '+money(total),'','Ism: '+v('nm'),'Telefon: '+v('ph'),'Manzil: '+v('ad'),...(v('nt')?['Izoh: '+v('nt')]:[]),'To‘lov: naqd, yetkazib berilganda'].join('\n');
+const done=()=>{S.orders.unshift({no,status:'Yuborildi',items:items.map(p=>p.n+' × '+S.cart[p.id]),total});plant(items.map(p=>[p.id,S.cart[p.id]]));S.cart={};S.checkout=false;S.tab='garden';draw()};
+const btn=document.querySelector('#f button[type=submit]');
+if(ORDER_API&&tg&&tg.initData){if(btn){btn.disabled=true;btn.textContent='Yuborilmoqda…'}
+try{const r=await fetch(ORDER_API,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({initData:tg.initData,no,name:v('nm'),phone:v('ph'),address:v('ad'),note:v('nt'),items:lines,delivery:DELIVERY,total})});const j=await r.json();if(j.ok){done();toast('Buyurtma qabul qilindi! Tez orada siz bilan bog‘lanamiz');return}}catch(_){}
+if(btn){btn.disabled=false;btn.textContent='Buyurtmani yuborish'}toast('Avtomatik yuborilmadi. Telegramda qo‘lda yuboring')}
+done();try{navigator.clipboard.writeText(txt).catch(()=>{})}catch(_){}
+const url=ORDER_TO?'https://t.me/'+ORDER_TO+'?text='+encodeURIComponent(txt):'https://t.me/share/url?url=https%3A%2F%2Ft.me&text='+encodeURIComponent(txt);
+setTimeout(()=>{if(tg&&tg.openTelegramLink)tg.openTelegramLink(url);else window.open(url,'_blank')},700)}
 async function submit(e){e.preventDefault();const v=id=>$('#'+id).value.trim(),er={};
 if(v('nm').length<2)er.nm='Ismingizni kiriting.';
 if(!/^\+?998\d{9}$/.test(v('ph').replace(/[\s()-]/g,'')))er.ph='Telefon +998 bilan, 12 ta raqamda bo‘lsin.';
@@ -270,6 +287,7 @@ if(v('ad').length<5)er.ad='Yetkazish manzilini batafsil yozing.';
 document.querySelectorAll('[data-e]').forEach(x=>x.textContent=er[x.dataset.e]||'');
 if(Object.keys(er).length)return;
 const tg=window.Telegram&&Telegram.WebApp;
+if(LITE)return liteOrder(v,tg);
 if(!tg||!tg.initData){toast('To‘lov faqat Telegram ichida ishlaydi');return}
 const btn=e.target.querySelector('button[type=submit]');btn.disabled=true;
 const lines=P.filter(p=>S.cart[p.id]).map(p=>p.n+' × '+S.cart[p.id]);
@@ -303,7 +321,7 @@ const api=(u,b)=>fetch(u,b?{method:'POST',headers:{'Content-Type':'application/j
 async function loadProducts(){try{const a=await api('/api/products');if(!Array.isArray(a))return;const ids=new Set(a.map(r=>r.id));P.forEach(p=>{p.off=!ids.has(p.id)});a.forEach(r=>{const p=find(r.id);if(p){p.p=r.price_uzs;p.s=r.stock}});draw()}catch(_){}}
 async function loadMe(first){const t=window.Telegram&&Telegram.WebApp;if(!t||!t.initData)return;try{const m=await api('/api/me',{initData:t.initData});if(!m.orders)return;S.orders=m.orders.map(o=>({no:o.order_number,status:ST[o.status]||o.status,total:o.total_uzs,items:o.order_items.map(i=>i.product_name+' × '+i.quantity)}));const g=[];m.garden.forEach(x=>{g[x.slot]=x.product_id});S.garden=g;if(first)S.seen=g.length;draw()}catch(_){}}
 async function waitPaid(no){for(let i=0;i<8;i++){await new Promise(r=>setTimeout(r,i?1500:800));await loadMe(false);if(S.orders.some(o=>o.no===no))break}loadProducts()}
-async function boot(){const t=window.Telegram&&Telegram.WebApp;if(!t||!t.initData)return;await loadProducts();await loadMe(true)}
+async function boot(){const t=window.Telegram&&Telegram.WebApp;if(LITE||!t||!t.initData)return;await loadProducts();await loadMe(true)}
 draw();
 boot();
 </script>
